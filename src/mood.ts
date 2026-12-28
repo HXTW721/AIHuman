@@ -1,4 +1,5 @@
-import { Color } from 'three'
+// 只引入颜色计算，首屏不必等待 WebGL 渲染器。
+import { Color } from 'three/src/math/Color.js'
 import { EMOTIONS } from './data/emotions'
 import type { EmotionKey, EyeShape, MoodParams } from './types'
 
@@ -23,6 +24,9 @@ export const mood = {
   accentTarget: new Color(IDLE.theme.accent),
   /** 鼠标位置，归一化到 -1..1 */
   pointer: { x: 0, y: 0 },
+  gaze: { x: 0, y: 0 },
+  breathPhase: 0,
+  dustPhase: 0,
   /** 情绪切换瞬间的冲击量，会自然衰减 */
   pulse: 0,
 }
@@ -50,4 +54,18 @@ export function stepMood(dt: number) {
   mood.glow.lerp(mood.glowTarget, kc)
   mood.accent.lerp(mood.accentTarget, kc)
   mood.pulse *= Math.exp(-dt * 2.2)
+
+  const follow = 1 - Math.exp(-dt * 8)
+  mood.gaze.x += (mood.pointer.x - mood.gaze.x) * follow
+  mood.gaze.y += (mood.pointer.y - mood.gaze.y) * follow
+  // 积分得到相位：切换情绪时改变速度，不会按整段运行时长重算位置。
+  mood.breathPhase += dt * c.breathRate * Math.PI * 2
+  mood.dustPhase += dt * (6 + c.rise * 22)
+}
+
+export function settleMood() {
+  Object.assign(mood.current, mood.target)
+  mood.glow.copy(mood.glowTarget)
+  mood.accent.copy(mood.accentTarget)
+  mood.gaze.x = mood.gaze.y = mood.pulse = 0
 }

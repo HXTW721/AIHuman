@@ -126,7 +126,7 @@ export const EMOTIONS: Record<EmotionKey, EmotionConfig> = {
     },
     replies: ['呜…你是不是不喜欢我了。', '……可以再陪我一会儿吗。', '我有一点难过。'],
     decay: 15000,
-    clip: 'Sad_pose',
+    clip: 'Idle', // 模型不含 Sad_pose，在待机动作上叠加低头和 Sad 表情。
   },
 
   angry: {

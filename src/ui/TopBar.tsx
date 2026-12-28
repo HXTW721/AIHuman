@@ -1,36 +1,32 @@
 import { EMOTIONS } from '../data/emotions'
 import { useCompanion } from '../store/companion'
+import { Face, Icon } from './Icons'
 
-export function TopBar() {
+export function TopBar({ still, toggle }: { still: boolean; toggle: () => void }) {
   const emotion = useCompanion(s => s.emotion)
-  const config = EMOTIONS[emotion]
+  const motionLabel = still ? '播放动画' : '暂停动画'
 
   return (
-    <header className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-center justify-between px-5 py-5 sm:px-8 sm:py-6">
-      <div className="flex items-center gap-3">
-        <span
-          className="h-2.5 w-2.5 rounded-full transition-colors duration-700"
-          style={{
-            background: config.theme.glow,
-            boxShadow: `0 0 12px ${config.theme.glow}, 0 0 26px ${config.theme.glow}55`,
-          }}
-        />
-        <div>
-          <div className="text-[13px] font-bold leading-none tracking-[0.28em] text-[#3b332a]">
-            NOVA
-          </div>
-          <div className="mt-1.5 font-mono text-[9px] uppercase tracking-[0.12em] text-[#9a8a75]">
-            companion unit · v1.0
-          </div>
+    <header className="topbar">
+      <h1 className="brand">
+        <svg width="50" height="44" viewBox="0 0 50 44" fill="none" aria-hidden="true">
+          <circle cx="25" cy="22" r="17.5" fill="currentColor" />
+          <path d="M8 22Q-9 43 26 30T43 13" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" />
+          <path d="M8 33Q22 35 42 21" stroke="#a4dfff" strokeWidth="2.3" />
+          <path d="M20 17v5m10-5v5" stroke="white" strokeWidth="3.6" strokeLinecap="round" />
+          <circle cx="43" cy="5" r="3" fill="#3777f6" />
+        </svg>
+        NOVA <span>情绪工作台</span>
+      </h1>
+      <div className="topbar__tools">
+        <div role="status" className="mood-status">
+          <Face emotion={emotion} size={22} />
+          <span>当前心情</span>
+          <strong>{EMOTIONS[emotion].label}</strong>
         </div>
-      </div>
-
-      <div className="flex h-8 items-center gap-2 rounded-full border border-[#3b332a]/10 bg-white/65 px-3.5 shadow-[0_6px_16px_-10px_rgba(70,45,20,0.5)] backdrop-blur-md">
-        <span
-          className="h-1.5 w-1.5 rounded-full transition-colors duration-700"
-          style={{ background: config.theme.glow, boxShadow: `0 0 8px ${config.theme.glow}` }}
-        />
-        <span className="font-mono text-[10px] tracking-wide text-[#6b5e4f]">{config.code}</span>
+        <button type="button" title={motionLabel} aria-label={motionLabel} onClick={toggle}>
+          <Icon name={still ? 'play' : 'pause'} />
+        </button>
       </div>
     </header>
   )

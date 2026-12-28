@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { EMOTIONS } from './data/emotions'
 import { mood } from './mood'
 import { MoodDriver } from './MoodDriver'
@@ -7,45 +7,57 @@ import { DeskScene } from './ui/DeskScene'
 import { Dock } from './ui/Dock'
 import { TopBar } from './ui/TopBar'
 
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+
 export default function App() {
   const emotion = useCompanion(s => s.emotion)
   const tint = useCompanion(s => s.tint)
-  const config = EMOTIONS[emotion]
+  const light = useCompanion(s => s.light)
+  const [still, setStill] = useState(reducedMotion.matches)
+  const { theme } = EMOTIONS[emotion]
 
-  // 情绪主题 → CSS 变量；场景灯光可以被调试台手动覆盖
   useEffect(() => {
-    const root = document.documentElement
-    root.style.setProperty('--glow', config.theme.glow)
-    root.style.setProperty('--accent', config.theme.accent)
-    root.style.setProperty('--ambient', config.theme.ambient)
-    root.style.setProperty('--scene-glow', tint ?? config.theme.glow)
-  }, [config, tint])
+    const sync = () => setStill(reducedMotion.matches)
+    reducedMotion.addEventListener('change', sync)
+    return () => reducedMotion.removeEventListener('change', sync)
+  }, [])
 
-  // 鼠标位置驱动两个角色的视线与朝向
   useEffect(() => {
+    if (still) return
     const onMove = (e: PointerEvent) => {
       mood.pointer.x = (e.clientX / window.innerWidth - 0.5) * 2
       mood.pointer.y = (e.clientY / window.innerHeight - 0.5) * 2
     }
+    const reset = () => { mood.pointer.x = mood.pointer.y = 0 }
     window.addEventListener('pointermove', onMove, { passive: true })
-    return () => window.removeEventListener('pointermove', onMove)
-  }, [])
+    document.addEventListener('pointerleave', reset)
+    return () => {
+      reset()
+      window.removeEventListener('pointermove', onMove)
+      document.removeEventListener('pointerleave', reset)
+    }
+  }, [still])
 
-  // 开场问候
   useEffect(() => {
     const timer = setTimeout(() => {
-      useCompanion.getState().say('嗨，我是 NOVA。今天想怎么过？', false, '连接已建立。请开始。')
-    }, 1200)
+      const { logs, say } = useCompanion.getState()
+      if (logs.length === 1) say('嗨，我是 NOVA。今天想怎么过？', false, '连接已建立。请开始。')
+    }, 900)
     return () => clearTimeout(timer)
   }, [])
 
   return (
-    <div className="relative h-[100dvh] w-full overflow-hidden">
-      <MoodDriver />
-      <DeskScene />
-      <div className="grain" aria-hidden="true" />
-      <TopBar />
+    <main className="app-shell" data-still={still} style={{
+      '--glow': theme.glow,
+      '--accent': theme.accent,
+      '--scene-glow': tint ?? theme.glow,
+      '--light': light,
+    } as CSSProperties}>
+      <MoodDriver still={still} />
+      <a href="#message" className="skip-link">跳到对话框</a>
+      <TopBar still={still} toggle={() => setStill(!still)} />
+      <DeskScene still={still} />
       <Dock />
-    </div>
+    </main>
   )
 }

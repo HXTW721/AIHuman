@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useCompanion, type QuickAction } from '../store/companion'
+import { Icon } from './Icons'
 
 const QUICK: Array<{ action: QuickAction; label: string }> = [
   { action: 'pat', label: '摸摸头' },
@@ -12,77 +13,68 @@ export function Dock() {
   const previewText = useCompanion(s => s.previewText)
   const quick = useCompanion(s => s.quick)
   const [value, setValue] = useState('')
+  const [sending, setSending] = useState(false)
   const typingTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const composing = useRef(false)
 
   useEffect(() => () => clearTimeout(typingTimer.current), [])
 
   const onChange = (next: string) => {
     setValue(next)
     clearTimeout(typingTimer.current)
-    if (next.trim().length >= 2) {
+    if (!composing.current && next.trim().length >= 2) {
       typingTimer.current = setTimeout(() => previewText(next), 380)
     }
   }
 
-  const onSubmit = (e: FormEvent) => {
+  const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
     const text = value.trim()
-    if (!text) return
+    if (!text || composing.current || sending) return
     clearTimeout(typingTimer.current)
-    submitText(text)
+    setSending(true)
     setValue('')
+    try {
+      await submitText(text)
+    } finally {
+      setSending(false)
+    }
   }
 
   return (
-    <section className="absolute inset-x-0 bottom-7 z-30 flex flex-col items-center gap-4 px-6">
-      <form
-        onSubmit={onSubmit}
-        className="composer flex h-[54px] w-full max-w-[560px] items-center gap-2.5 rounded-full border border-[#3b332a]/10 bg-[#fffcF6]/85 pl-5 pr-[7px] shadow-[0_18px_40px_-26px_rgba(70,45,20,0.65)] backdrop-blur-xl"
-      >
+    <section className="dock" aria-label="与伙伴对话">
+      <form onSubmit={onSubmit} className="composer">
+        <Icon name="chat" size={25} />
         <input
+          id="message"
           value={value}
           onChange={e => onChange(e.target.value)}
-          placeholder="和它说点什么…"
+          onCompositionStart={() => { composing.current = true }}
+          onCompositionEnd={e => {
+            composing.current = false
+            onChange(e.currentTarget.value)
+          }}
+          placeholder={sending ? '正在听你说…' : '和它们说点什么…'}
           autoComplete="off"
           spellCheck={false}
+          enterKeyHint="send"
           aria-label="和角色对话"
-          className="h-full min-w-0 flex-1 bg-transparent text-[14px] font-medium tracking-wide text-[#1f1a15] placeholder:text-[#8b7d6a] focus:outline-none"
         />
-        <button
-          type="submit"
-          aria-label="发送"
-          className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-[#080a12] transition-transform hover:scale-105 active:scale-95"
-          style={{ background: 'var(--glow)', boxShadow: '0 0 18px -2px var(--glow)' }}
-        >
-          <svg
-            viewBox="0 0 24 24"
-            className="h-4 w-4"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M12 19V5M5 12l7-7 7 7" />
-          </svg>
+        <button type="submit" disabled={!value.trim() || sending} aria-label={sending ? '正在发送' : '发送消息'}>
+          {sending ? <span className="pending" /> : <Icon name="send" size={22} />}
         </button>
       </form>
 
-      <div className="flex flex-wrap items-center justify-center gap-2.5">
+      <div className="dock__actions" role="group" aria-label="快速互动">
         {QUICK.map(q => (
-          <button
-            key={q.action}
-            type="button"
-            onClick={() => quick(q.action)}
-            className="chip h-[33px] rounded-full border px-4 text-[12.5px] tracking-wide backdrop-blur-md transition active:scale-95"
-          >
-            {q.label}
+          <button key={q.action} type="button" className={`quick-action quick-action--${q.action}`}
+            onClick={() => {
+              clearTimeout(typingTimer.current)
+              quick(q.action)
+            }}>
+            <Icon name={q.action} size={20} />{q.label}
           </button>
         ))}
-      </div>
-
-      <div className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#9a8a75]/80">
-        试着对它说：今天好累啊
       </div>
     </section>
   )

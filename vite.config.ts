@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
@@ -7,7 +8,7 @@ const EMOTIONS = [
   'angry', 'surprised', 'thinking', 'bored', 'clingy',
 ] as const
 
-/** JEV 决策模型的一句话选项描述 */
+/** u2-decision 决策模型的一句话选项描述 */
 const CRITERIA: Record<string, string> = {
   idle: '平静、中性、没有明显情绪',
   happy: '开心、高兴、愉悦、被夸奖',
@@ -23,10 +24,10 @@ const CRITERIA: Record<string, string> = {
 }
 
 /**
- * 开发期代理：/api/classify → JEV /v1/decision
+ * 开发期代理：/api/classify → u2-decision /v1/systemone
  *
- * NeoHorse-Jev-4B 是结构化决策模型，不是聊天模型，所以这里用 choice 题型：
- * 把 11 种情绪作为候选，直接拿 choice + probabilities。
+ * u2-decision 是结构化决策模型，不是聊天模型：
+ * 请求用 state + questions，返回 choice + probabilities + confidence。
  * API Key 只存在于服务端环境变量（.env.local），不会进入前端 bundle。
  */
 function jevProxy(env: Record<string, string>): Plugin {
@@ -55,19 +56,21 @@ function jevProxy(env: Record<string, string>): Plugin {
             const text = String(JSON.parse(body || '{}').text ?? '').slice(0, 500)
             if (!text) return json(400, { error: 'empty text' })
 
-            const base = (env.LLM_BASE_URL || 'https://tokenrhythm.studio/v1').replace(/\/$/, '')
-            const model = env.LLM_MODEL || 'NeoHorse-Jev-4B'
+            const base = (env.LLM_BASE_URL || 'https://maas-api.unisound.com/v1').replace(/\/$/, '')
+            const model = env.LLM_MODEL || 'u2-decision'
+            const startedAt = performance.now()
 
-            const upstream = await fetch(`${base}/decision`, {
+            const upstream = await fetch(`${base}/systemone`, {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
                 Authorization: `Bearer ${apiKey}`,
+                'X-Request-Id': `nova-${randomUUID()}`,
               },
               signal: AbortSignal.timeout(12000),
               body: JSON.stringify({
                 model,
-                state: text,
+                state: { text },
                 questions: {
                   emotion: {
                     type: 'choice',
@@ -90,12 +93,25 @@ function jevProxy(env: Record<string, string>): Plugin {
               model?: string
               answers?: {
                 emotion?: {
+                  type?: string
                   choice?: string
                   probabilities?: Record<string, number>
+                  confidence?: number
                 }
               }
-              input_tokens?: number
-              decision_seconds?: number
+              usage?: {
+                input_tokens?: number
+                output_tokens?: number
+              }
+              latency_ms?: number
+              request_id?: string
+              errorCode?: number
+              errorDesc?: string
+            }
+
+            // u2-decision 不返回 errorCode；只有明确为非 0 时才视为业务失败。
+            if (data.errorCode != null && data.errorCode !== 0) {
+              return json(502, { error: data.errorDesc ?? 'decision failed' })
             }
 
             const answer = data.answers?.emotion
@@ -106,12 +122,11 @@ function jevProxy(env: Record<string, string>): Plugin {
 
             return json(200, {
               emotion: choice,
-              score: Number(answer?.probabilities?.[choice] ?? 0.8),
-              engine: `jev:${data.model ?? model}`,
-              tokens: data.input_tokens ?? null,
-              decisionMs: data.decision_seconds
-                ? Math.round(data.decision_seconds * 1000)
-                : null,
+              score: Number(answer?.probabilities?.[choice] ?? answer?.confidence ?? 0.8),
+              confidence: Number(answer?.confidence ?? 0),
+              engine: data.model ?? model,
+              tokens: data.usage?.input_tokens ?? null,
+              decisionMs: Math.round(data.latency_ms ?? performance.now() - startedAt),
             })
           } catch (err) {
             return json(500, { error: String(err) })

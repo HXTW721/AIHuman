@@ -71,7 +71,7 @@ interface CompanionState {
   applyEmotion: (key: EmotionKey, source: LogSource, note?: string, decay?: boolean) => void
   forceEmotion: (key: EmotionKey) => void
   quick: (action: QuickAction) => void
-  submitText: (text: string) => void
+  submitText: (text: string) => Promise<void>
   previewText: (text: string) => void
   say: (text: string, system?: boolean, robotText?: string) => void
   dismissBubble: () => void
@@ -131,11 +131,13 @@ export const useCompanion = create<CompanionState>()((set, get) => ({
     get().say(pick(EMOTIONS[emotion].replies), false, pick(ROBOT_REPLIES[emotion]))
   },
 
-  /** 回车：JEV 是唯一判定来源，只有请求失败时才回退本地规则 */
+  /** 回车：u2-decision 是唯一判定来源，只有请求失败时才回退本地规则 */
   submitText: async text => {
     const trimmed = text.trim()
     if (!trimmed) return
 
+    // 作废仍在途的打字预览，避免它的结果晚于提交结果到达并覆盖心情。
+    previewSeq++
     const startedAt = performance.now()
     const remote = await classifyWithLLM(trimmed)
     const result = remote ?? localClassify(trimmed, get().recent)
@@ -154,7 +156,7 @@ export const useCompanion = create<CompanionState>()((set, get) => ({
     })
 
     if (!remote) {
-      get().addLog('system', 'JEV 不可用 · 已回退本地规则')
+      get().addLog('system', '决策模型不可用 · 已回退本地规则')
     }
 
     get().applyEmotion(
@@ -170,7 +172,7 @@ export const useCompanion = create<CompanionState>()((set, get) => ({
     )
   },
 
-  /** 输入时：同样交给 JEV，旧请求用序号丢弃 */
+  /** 输入时：同样交给 u2-decision，旧请求用序号丢弃 */
   previewText: async text => {
     const trimmed = text.trim()
     if (trimmed.length < 2) return
